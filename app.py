@@ -284,6 +284,102 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
+# --- 1.5. BALANCE GENERAL ACUMULADO (DESDE NOVIEMBRE 2026) ---
+PERIODO_INICIO = pd.Period("2026-11", freq="M")
+
+if mes_seleccionado < PERIODO_INICIO:
+    st.markdown("""
+    <div class="clever-box">
+        <div class="kpi-label" style="font-size:16px; margin-bottom:12px; color:#11261d;">🏦 Balance General Acumulado (Desde Noviembre 2026)</div>
+        <div style="background:#ebf9f0; border:1px solid #d4f7e2; border-radius:14px; padding:14px 18px; color:#1a3327; font-size:14px; font-weight:500;">
+            ℹ️ El Balance General Acumulado comienza a calcularse a partir de <strong>Noviembre 2026</strong>. Los movimientos de meses anteriores no se incluyen en el balance general.
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+else:
+    df_acum_valido = df[df["mes_periodo"] >= PERIODO_INICIO]
+
+    df_arrastrado = df_acum_valido[df_acum_valido["mes_periodo"] < mes_seleccionado]
+    ingresos_arrastrado = df_arrastrado[df_arrastrado["tipo"] == "Ingreso"]["monto"].sum()
+    gastos_arrastrado = df_arrastrado[df_arrastrado["tipo"] == "Gasto"]["monto"].sum()
+    saldo_arrastrado = float(ingresos_arrastrado - gastos_arrastrado)
+    if abs(saldo_arrastrado) < 1e-9:
+        saldo_arrastrado = 0.0
+
+    df_mes_acum = df_acum_valido[df_acum_valido["mes_periodo"] == mes_seleccionado]
+    ingresos_mes_acum = df_mes_acum[df_mes_acum["tipo"] == "Ingreso"]["monto"].sum()
+    gastos_mes_acum = df_mes_acum[df_mes_acum["tipo"] == "Gasto"]["monto"].sum()
+    balance_mes_actual = float(ingresos_mes_acum - gastos_mes_acum)
+    if abs(balance_mes_actual) < 1e-9:
+        balance_mes_actual = 0.0
+
+    balance_general_acumulado = float(saldo_arrastrado + balance_mes_actual)
+    if abs(balance_general_acumulado) < 1e-9:
+        balance_general_acumulado = 0.0
+
+    color_arrastrado = "#0b7c3e" if saldo_arrastrado >= 0 else "#b42318"
+    color_mes_actual = "#0b7c3e" if balance_mes_actual >= 0 else "#b42318"
+    color_acumulado = "#0b7c3e" if balance_general_acumulado >= 0 else "#b42318"
+
+    subtitulo_arrastrado = (
+        "Inicio del cálculo acumulado (Noviembre 2026)"
+        if mes_seleccionado == PERIODO_INICIO
+        else f"Saldo acumulado previo a {meses_nombres[mes_seleccionado]}"
+    )
+
+    st.markdown(f"""
+    <div class="clever-box" style="margin-bottom: 12px;">
+        <div class="kpi-label" style="font-size:16px; margin-bottom:16px; color:#11261d;">🏦 Balance General Acumulado (Desde Noviembre 2026)</div>
+        <div class="kpi-container" style="margin-bottom: 0;">
+            <div class="kpi-card">
+                <div class="kpi-label">⏮️ Saldo arrastrado del mes anterior</div>
+                <div class="kpi-val" style="color: {color_arrastrado};">S/ {saldo_arrastrado:,.2f}</div>
+                <div class="sub-date" style="margin-top: 6px;">{subtitulo_arrastrado}</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">📊 Resultado neto del mes seleccionado</div>
+                <div class="kpi-val" style="color: {color_mes_actual};">S/ {balance_mes_actual:,.2f}</div>
+                <div class="sub-date" style="margin-top: 6px;">Ingresos - Gastos ({meses_nombres[mes_seleccionado]})</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">🏦 Balance General Acumulado</div>
+                <div class="kpi-val" style="color: {color_acumulado};">S/ {balance_general_acumulado:,.2f}</div>
+                <div class="sub-date" style="margin-top: 6px;">Total disponible acumulado hasta {meses_nombres[mes_seleccionado]}</div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    ultimo_mes_acum = df_acum_valido["mes_periodo"].max()
+    periodos_evolucion = pd.period_range(start=PERIODO_INICIO, end=ultimo_mes_acum, freq="M")
+    filas_evolucion = []
+    saldo_corriente = 0.0
+
+    for periodo_ev in periodos_evolucion:
+        df_periodo_ev = df_acum_valido[df_acum_valido["mes_periodo"] == periodo_ev]
+        ing_ev = float(df_periodo_ev[df_periodo_ev["tipo"] == "Ingreso"]["monto"].sum())
+        gas_ev = float(df_periodo_ev[df_periodo_ev["tipo"] == "Gasto"]["monto"].sum())
+        bal_ev = float(ing_ev - gas_ev)
+        if abs(bal_ev) < 1e-9:
+            bal_ev = 0.0
+        acum_ev = float(saldo_corriente + bal_ev)
+        if abs(acum_ev) < 1e-9:
+            acum_ev = 0.0
+
+        filas_evolucion.append({
+            "Mes": periodo_ev.strftime("%B %Y").capitalize(),
+            "Saldo Inicial": f"S/ {saldo_corriente:,.2f}",
+            "Ingresos": f"S/ {ing_ev:,.2f}",
+            "Gastos": f"S/ {gas_ev:,.2f}",
+            "Balance del Mes": f"S/ {bal_ev:,.2f}",
+            "Balance General Acumulado": f"S/ {acum_ev:,.2f}",
+        })
+        saldo_corriente = acum_ev
+
+    df_evolucion = pd.DataFrame(filas_evolucion)
+    with st.expander("📈 Ver evolución acumulada mes a mes"):
+        st.dataframe(df_evolucion, use_container_width=True, hide_index=True)
+
 # --- 2. CATEGORÍAS & INSIGHTS ---
 col_izq, col_der = st.columns([5, 4], gap="large")
 
