@@ -1,8 +1,7 @@
-from datetime import datetime, timezone, timedelta
-from zoneinfo import ZoneInfo
+import html
 import os
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from aiohttp import web
 from dotenv import load_dotenv
 from telegram import Update
@@ -10,7 +9,11 @@ from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, fil
 
 from database import SessionLocal
 from models import Transaccion
-from ingestion import procesar_mensaje_con_gemini, responder_consulta_financiera
+from ingestion import (
+    procesar_mensaje_con_gemini,
+    responder_consulta_financiera,
+    procesar_captura_bancaria_con_gemini,
+)
 
 load_dotenv()
 
@@ -20,9 +23,10 @@ PORT = int(os.environ.get("PORT", 10000))
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     saludo = (
         "👋 **¡Hola! Soy Clever, tu asesor financiero personal.**\n\n"
-        "Puedes usarme de dos formas:\n"
+        "Puedes usarme de tres formas:\n"
         "1. **Registrar movimientos:** Escríbeme _'Gasté 20 soles en comida'_ o _'Me depositaron 50'_.\n"
-        "2. **Hacer consultas:** Pregúntame _'¿En qué gasté más?'_, _'¿Cuánto he gastado?'_ o _'Dame un resumen'_."
+        "2. **Enviar capturas bancarias:** Mándame una foto o captura de tu app (BCP, Yape, Plin, Interbank, BBVA) y registraré los movimientos automáticamente.\n"
+        "3. **Hacer consultas:** Pregúntame _'¿En qué gasté más?'_, _'¿Cuánto he gastado?'_ o _'Dame un resumen'_."
     )
     await update.message.reply_text(saludo, parse_mode="Markdown")
 
@@ -102,6 +106,121 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await update.message.reply_text(f"❌ Error interno: {e}")
 
+async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message:
+        return
+
+    archivo_tg = None
+    mime_type = "image/jpeg"
+
+    if update.message.photo:
+        archivo_tg = await update.message.photo[-1].get_file()
+    elif update.message.document:
+        archivo_tg = await update.message.document.get_file()
+        mime_type = update.message.document.mime_type or "image/jpeg"
+
+    if not archivo_tg:
+        return
+
+    await update.message.reply_chat_action("typing")
+
+    try:
+        image_bytes = bytes(await archivo_tg.download_as_bytearray())
+        movimientos = await asyncio.to_thread(
+            procesar_captura_bancaria_con_gemini,
+            image_bytes,
+            mime_type
+        )
+
+        if not movimientos:
+            await update.message.reply_text(
+                "No detecté movimientos financieros válidos en la imagen. Verifica que los montos y detalles sean visibles."
+            )
+            return
+
+        registradas = []
+        hora_peru = datetime.now(timezone.utc) - timedelta(hours=5)
+        fecha_pe = hora_peru.strftime("%d/%m/%Y %I:%M %p")
+
+        db = SessionLocal()
+        try:
+            for mov in movimientos:
+                monto = float(mov.get("amount", 0) or 0)
+                if monto <= 0:
+                    continue
+                nueva = Transaccion(
+                    amount=monto,
+                    currency=mov.get("currency", "PEN"),
+                    category=mov.get("category", "Otros"),
+                    transaction_type=mov.get("transaction_type", "Gasto"),
+                    payment_method=mov.get("payment_method", "Transferencia bancaria"),
+                    description=mov.get("description", "Movimiento bancario"),
+                    created_at=hora_peru
+                )
+                db.add(nueva)
+                registradas.append(nueva)
+
+            if not registradas:
+                await update.message.reply_text(
+                    "No detecté movimientos financieros con monto válido en la imagen."
+                )
+                return
+
+            db.commit()
+            for tx in registradas:
+                db.refresh(tx)
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+        if len(registradas) == 1:
+            tx = registradas[0]
+            icono = "🔴" if tx.transaction_type == "Gasto" else "🟢"
+            respuesta = (
+                f"✅ <b>Captura registrada #{tx.id}</b>\n\n"
+                f"📅 <b>Fecha:</b> {html.escape(fecha_pe)}\n"
+                f"📌 <b>Tipo:</b> {icono} {html.escape(tx.transaction_type)}\n"
+                f"💰 <b>Monto:</b> S/ {tx.amount:,.2f} {html.escape(tx.currency)}\n"
+                f"🏷️ <b>Categoría:</b> {html.escape(tx.category)}\n"
+                f"💳 <b>Medio:</b> {html.escape(tx.payment_method)}\n"
+                f"📝 <b>Descripción:</b> {html.escape(tx.description or '')}"
+            )
+        else:
+            total_gastos = sum(t.amount for t in registradas if t.transaction_type == "Gasto")
+            total_ingresos = sum(t.amount for t in registradas if t.transaction_type == "Ingreso")
+            lineas = []
+            for tx in registradas:
+                icono = "🔴" if tx.transaction_type == "Gasto" else "🟢"
+                simbolo = "S/" if tx.currency == "PEN" else tx.currency
+                lineas.append(
+                    f"• <b>#{tx.id}</b> {icono} {simbolo} {tx.amount:,.2f} — "
+                    f"{html.escape(tx.description or '')} "
+                    f"<i>({html.escape(tx.category)} · {html.escape(tx.payment_method)})</i>"
+                )
+
+            cuerpo = "\n".join(lineas)
+            resumen_totales = []
+            if total_ingresos > 0:
+                resumen_totales.append(f"🟢 Ingresos: S/ {total_ingresos:,.2f}")
+            if total_gastos > 0:
+                resumen_totales.append(f"🔴 Gastos: S/ {total_gastos:,.2f}")
+
+            respuesta = (
+                f"✅ <b>{len(registradas)} movimientos registrados desde captura</b>\n"
+                f"📅 <b>Fecha:</b> {html.escape(fecha_pe)}\n\n"
+                f"{cuerpo}\n\n"
+                f"{' | '.join(resumen_totales)}"
+            )
+            if len(respuesta) > 4000:
+                respuesta = respuesta[:3980] + "\n..."
+
+        await update.message.reply_text(respuesta, parse_mode="HTML")
+
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error al procesar la captura: {e}")
+
 async def handle_ping(request):
     return web.Response(text="Bot activo y saludable 🚀")
 
@@ -138,6 +257,7 @@ async def main():
 
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, handle_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     
     await app.initialize()
