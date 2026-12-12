@@ -34,7 +34,7 @@ st.markdown("""
     .block-container {
         max-width: 1200px;
         padding-top: 2rem !important;
-        padding-bottom: 3rem !important;
+        padding-bottom: 90px !important;
     }
 
     .clever-top {
@@ -95,13 +95,23 @@ st.markdown("""
         letter-spacing: -0.02em;
         line-height: 1.15;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
         color: #111827;
+    }
+    .kpi-val-sub {
+        font-size: 24px;
+    }
+    .kpi-sub {
+        font-size: 12px;
+        color: #6B7280;
+        margin-top: 6px;
     }
     .kpi-val.ingreso { color: #15803D; }
     .kpi-val.gasto { color: #B91C1C; }
     .kpi-val.balance { color: #111827; }
     .num-tabular {
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
     }
 
     .status-dot {
@@ -128,6 +138,8 @@ st.markdown("""
         display: flex;
         justify-content: space-between;
         align-items: baseline;
+        flex-wrap: wrap;
+        gap: 4px 12px;
         margin-bottom: 16px;
     }
     .section-title {
@@ -220,6 +232,8 @@ st.markdown("""
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
         padding: 14px 16px;
         background: #FAF9F7;
         border-radius: 8px;
@@ -268,12 +282,17 @@ st.markdown("""
         letter-spacing: 0.06em;
         color: #6B7280 !important;
     }
-    [data-testid="stSelectbox"] > div > div {
-        background-color: #FFFFFF;
-        border: 1px solid #E6E8EC;
-        border-radius: 8px;
+    [data-testid="stSelectbox"] > div > div,
+    [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+        background-color: #FFFFFF !important;
+        border: 1px solid #E6E8EC !important;
+        border-radius: 8px !important;
         font-size: 14px;
-        color: #111827;
+        color: #111827 !important;
+    }
+    [data-testid="stSelectbox"] div[data-baseweb="select"] span,
+    [data-testid="stSelectbox"] div[data-baseweb="select"] input {
+        color: #111827 !important;
     }
     [data-testid="stExpander"] {
         background-color: #FFFFFF;
@@ -306,6 +325,29 @@ st.markdown("""
     .stButton > button[kind="primary"]:hover {
         background-color: #FEF2F2 !important;
         border-color: #FCA5A5 !important;
+    }
+    @media (max-width: 768px) {
+        .block-container {
+            padding-top: 1.25rem !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+            padding-bottom: 90px !important;
+        }
+        .kpi-container {
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+        .kpi-card,
+        .kpi-card-subtle,
+        .clever-box {
+            padding: 16px 18px;
+        }
+        .kpi-val {
+            font-size: 24px;
+        }
+        .kpi-val-sub {
+            font-size: 22px;
+        }
     }
 </style>
 """, unsafe_allow_html=True)
@@ -369,8 +411,26 @@ if df.empty:
 df["fecha"] = pd.to_datetime(df["fecha"])
 df["mes_periodo"] = df["fecha"].dt.to_period("M")
 
+MESES_ES = {
+    1: "Enero",
+    2: "Febrero",
+    3: "Marzo",
+    4: "Abril",
+    5: "Mayo",
+    6: "Junio",
+    7: "Julio",
+    8: "Agosto",
+    9: "Septiembre",
+    10: "Octubre",
+    11: "Noviembre",
+    12: "Diciembre",
+}
+
+def formatear_periodo_es(periodo: pd.Period) -> str:
+    return f"{MESES_ES[periodo.month]} {periodo.year}"
+
 meses_disponibles = sorted(df["mes_periodo"].unique(), reverse=True)
-meses_nombres = {p: p.strftime("%B %Y").capitalize() for p in meses_disponibles}
+meses_nombres = {p: formatear_periodo_es(p) for p in meses_disponibles}
 
 col_mes, _ = st.columns([3, 5])
 with col_mes:
@@ -404,18 +464,21 @@ dot_balance = "dot-pos" if balance_neto >= 0 else "dot-neg"
 
 st.markdown(f"""
 <div class="kpi-container">
-    <div class="kpi-card">
-        <div class="kpi-label"><span class="status-dot dot-pos"></span>Ingresos · {meses_nombres[mes_seleccionado]}</div>
-        <div class="kpi-val ingreso">S/ {ingresos_mes:,.2f}</div>
-    </div>
-    <div class="kpi-card">
-        <div class="kpi-label"><span class="status-dot dot-neg"></span>Gastos · {meses_nombres[mes_seleccionado]}</div>
-        <div class="kpi-val gasto">S/ {gastos_mes:,.2f}</div>
-    </div>
-    <div class="kpi-card">
-        <div class="kpi-label"><span class="status-dot {dot_balance}"></span>Balance Neto</div>
-        <div class="kpi-val balance" style="color: {color_balance};">S/ {balance_neto:,.2f}</div>
-    </div>
+<div class="kpi-card">
+<div class="kpi-label"><span class="status-dot dot-pos"></span>Ingresos</div>
+<div class="kpi-val ingreso">S/ {ingresos_mes:,.2f}</div>
+<div class="kpi-sub">{meses_nombres[mes_seleccionado]}</div>
+</div>
+<div class="kpi-card">
+<div class="kpi-label"><span class="status-dot dot-neg"></span>Gastos</div>
+<div class="kpi-val gasto">S/ {gastos_mes:,.2f}</div>
+<div class="kpi-sub">{meses_nombres[mes_seleccionado]}</div>
+</div>
+<div class="kpi-card">
+<div class="kpi-label"><span class="status-dot {dot_balance}"></span>Balance Neto</div>
+<div class="kpi-val balance" style="color: {color_balance};">S/ {balance_neto:,.2f}</div>
+<div class="kpi-sub">{meses_nombres[mes_seleccionado]}</div>
+</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -424,16 +487,16 @@ PERIODO_INICIO = pd.Period("2026-11", freq="M")
 
 if mes_seleccionado < PERIODO_INICIO:
     st.markdown("""
-    <div class="clever-box">
-        <div class="section-header">
-            <div class="section-title">Balance General Acumulado</div>
-            <div class="section-meta">Desde Noviembre 2026</div>
-        </div>
-        <div class="notice-box">
-            El Balance General Acumulado comienza a calcularse a partir de <strong>Noviembre 2026</strong>. Los movimientos de meses anteriores no se incluyen en el balance general.
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="clever-box">
+<div class="section-header">
+<div class="section-title">Balance General Acumulado</div>
+<div class="section-meta">Desde Noviembre 2026</div>
+</div>
+<div class="notice-box">
+El Balance General Acumulado comienza a calcularse a partir de <strong>Noviembre 2026</strong>. Los movimientos de meses anteriores no se incluyen en el balance general.
+</div>
+</div>
+""", unsafe_allow_html=True)
 else:
     df_acum_valido = df[df["mes_periodo"] >= PERIODO_INICIO]
 
@@ -466,30 +529,30 @@ else:
     )
 
     st.markdown(f"""
-    <div class="clever-box" style="margin-bottom: 12px;">
-        <div class="section-header">
-            <div class="section-title">Balance General Acumulado</div>
-            <div class="section-meta">Desde Noviembre 2026</div>
-        </div>
-        <div class="kpi-container" style="margin-bottom: 0;">
-            <div class="kpi-card-subtle">
-                <div class="kpi-label">Saldo arrastrado del mes anterior</div>
-                <div class="kpi-val" style="color: {color_arrastrado}; font-size: 24px;">S/ {saldo_arrastrado:,.2f}</div>
-                <div class="sub-date" style="margin-top: 6px;">{subtitulo_arrastrado}</div>
-            </div>
-            <div class="kpi-card-subtle">
-                <div class="kpi-label">Resultado neto del mes seleccionado</div>
-                <div class="kpi-val" style="color: {color_mes_actual}; font-size: 24px;">S/ {balance_mes_actual:,.2f}</div>
-                <div class="sub-date" style="margin-top: 6px;">Ingresos menos gastos ({meses_nombres[mes_seleccionado]})</div>
-            </div>
-            <div class="kpi-card-subtle">
-                <div class="kpi-label">Balance general acumulado</div>
-                <div class="kpi-val" style="color: {color_acumulado}; font-size: 24px;">S/ {balance_general_acumulado:,.2f}</div>
-                <div class="sub-date" style="margin-top: 6px;">Disponible acumulado hasta {meses_nombres[mes_seleccionado]}</div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="clever-box" style="margin-bottom: 12px;">
+<div class="section-header">
+<div class="section-title">Balance General Acumulado</div>
+<div class="section-meta">Desde Noviembre 2026</div>
+</div>
+<div class="kpi-container" style="margin-bottom: 0;">
+<div class="kpi-card-subtle">
+<div class="kpi-label">Saldo arrastrado del mes anterior</div>
+<div class="kpi-val kpi-val-sub" style="color: {color_arrastrado};">S/ {saldo_arrastrado:,.2f}</div>
+<div class="sub-date" style="margin-top: 6px;">{subtitulo_arrastrado}</div>
+</div>
+<div class="kpi-card-subtle">
+<div class="kpi-label">Resultado neto del mes seleccionado</div>
+<div class="kpi-val kpi-val-sub" style="color: {color_mes_actual};">S/ {balance_mes_actual:,.2f}</div>
+<div class="sub-date" style="margin-top: 6px;">Ingresos menos gastos ({meses_nombres[mes_seleccionado]})</div>
+</div>
+<div class="kpi-card-subtle">
+<div class="kpi-label">Balance general acumulado</div>
+<div class="kpi-val kpi-val-sub" style="color: {color_acumulado};">S/ {balance_general_acumulado:,.2f}</div>
+<div class="sub-date" style="margin-top: 6px;">Disponible acumulado hasta {meses_nombres[mes_seleccionado]}</div>
+</div>
+</div>
+</div>
+""", unsafe_allow_html=True)
 
     ultimo_mes_acum = df_acum_valido["mes_periodo"].max()
     periodos_evolucion = pd.period_range(start=PERIODO_INICIO, end=ultimo_mes_acum, freq="M")
@@ -508,7 +571,7 @@ else:
             acum_ev = 0.0
 
         filas_evolucion.append({
-            "Mes": periodo_ev.strftime("%B %Y").capitalize(),
+            "Mes": formatear_periodo_es(periodo_ev),
             "Saldo Inicial": f"S/ {saldo_corriente:,.2f}",
             "Ingresos": f"S/ {ing_ev:,.2f}",
             "Gastos": f"S/ {gas_ev:,.2f}",
@@ -558,23 +621,23 @@ with col_izq:
                     plot_bgcolor="rgba(0,0,0,0)",
                     hoverlabel=dict(bgcolor="#111827", font_color="#FFFFFF", font_family="Inter")
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
             with c_list:
                 for i, row in cat_data.iterrows():
                     color_bullet = colores_hex[i % len(colores_hex)]
                     st.markdown(f"""
-                    <div class="cat-row">
-                        <div style="display:flex; align-items:center;">
-                            <span class="cat-bullet" style="background-color: {color_bullet};"></span>
-                            <span style="color: #374151;">{row['categoria']}</span>
-                        </div>
-                        <div style="text-align: right;" class="num-tabular">
-                            <span style="color: #6B7280; font-size: 12px; margin-right: 10px;">{row['porcentaje']:.0f}%</span>
-                            <span style="color: #111827; font-weight: 600;">S/ {row['monto']:,.2f}</span>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
+<div class="cat-row">
+<div style="display:flex; align-items:center;">
+<span class="cat-bullet" style="background-color: {color_bullet};"></span>
+<span style="color: #374151;">{row['categoria']}</span>
+</div>
+<div style="text-align: right;" class="num-tabular">
+<span style="color: #6B7280; font-size: 12px; margin-right: 10px;">{row['porcentaje']:.0f}%</span>
+<span style="color: #111827; font-weight: 600;">S/ {row['monto']:,.2f}</span>
+</div>
+</div>
+""", unsafe_allow_html=True)
         else:
             st.markdown('<div class="notice-box">No hay gastos registrados en este periodo.</div>', unsafe_allow_html=True)
 
@@ -582,29 +645,29 @@ with col_der:
     st.markdown('<div class="section-eyebrow">Indicadores del periodo</div>', unsafe_allow_html=True)
 
     st.markdown(f"""
-    <div class="insight-card">
-        <div class="insight-tag">Comparativa mensual</div>
-        <div class="insight-desc">{'Gastaste un ' + f"{abs(dif_gastos):.1f}% menos que el mes pasado." if dif_gastos <= 0 else 'Gastaste un ' + f"{dif_gastos:.1f}% más que el mes pasado."}</div>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="insight-card">
+<div class="insight-tag">Comparativa mensual</div>
+<div class="insight-desc">{'Gastaste un ' + f"{abs(dif_gastos):.1f}% menos que el mes pasado." if dif_gastos <= 0 else 'Gastaste un ' + f"{dif_gastos:.1f}% más que el mes pasado."}</div>
+</div>
+""", unsafe_allow_html=True)
 
     if not df_gastos.empty:
         top_cat = df_gastos["categoria"].value_counts().index[0]
         conteo_top = df_gastos["categoria"].value_counts().iloc[0]
         st.markdown(f"""
-        <div class="insight-card">
-            <div class="insight-tag">Categoría más frecuente</div>
-            <div class="insight-desc">Has registrado {conteo_top} movimientos en <strong>{top_cat}</strong>.</div>
-        </div>
-        """, unsafe_allow_html=True)
+<div class="insight-card">
+<div class="insight-tag">Categoría más frecuente</div>
+<div class="insight-desc">Has registrado {conteo_top} movimientos en <strong>{top_cat}</strong>.</div>
+</div>
+""", unsafe_allow_html=True)
 
     proyeccion = gasto_diario_promedio * 30
     st.markdown(f"""
-    <div class="insight-card">
-        <div class="insight-tag">Proyección de gasto mensual</div>
-        <div class="insight-desc">Estimación de <strong>S/ {proyeccion:,.2f}</strong> al cierre del mes.</div>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="insight-card">
+<div class="insight-tag">Proyección de gasto mensual</div>
+<div class="insight-desc">Estimación de <strong>S/ {proyeccion:,.2f}</strong> al cierre del mes.</div>
+</div>
+""", unsafe_allow_html=True)
 
 # --- 3. DETECTOR DE PAGOS FIJOS / SUSCRIPCIONES (Estilo Clever) ---
 SERVICIOS_FIJOS = [
@@ -627,39 +690,33 @@ for serv in SERVICIOS_FIJOS:
 
     if pago_detectado is not None:
         dia_pago = pd.to_datetime(pago_detectado["fecha"]).strftime("%d/%m")
-        filas_sub_html.append(f"""
-        <div class="sub-row">
-            <div>
-                <div class="sub-name">{serv['nombre']}</div>
-                <div class="sub-date">Pagado el {dia_pago}</div>
-            </div>
-            <div style="text-align: right; display: flex; align-items: center; gap: 12px;" class="num-tabular">
-                <strong style="color: #111827; font-size: 14px;">S/ {pago_detectado['monto']:,.2f}</strong>
-                <span class="sub-badge-paid"><span class="status-dot dot-pos"></span>Pagado</span>
-            </div>
-        </div>
-        """)
+        filas_sub_html.append(
+            f'<div class="sub-row">'
+            f'<div><div class="sub-name">{serv["nombre"]}</div>'
+            f'<div class="sub-date">Pagado el {dia_pago}</div></div>'
+            f'<div style="text-align: right; display: flex; align-items: center; gap: 12px;" class="num-tabular">'
+            f'<strong style="color: #111827; font-size: 14px;">S/ {pago_detectado["monto"]:,.2f}</strong>'
+            f'<span class="sub-badge-paid"><span class="status-dot dot-pos"></span>Pagado</span>'
+            f'</div></div>'
+        )
     else:
-        filas_sub_html.append(f"""
-        <div class="sub-row">
-            <div>
-                <div class="sub-name">{serv['nombre']}</div>
-                <div class="sub-date">Día de pago: {serv['dia_estimado']} de cada mes</div>
-            </div>
-            <div style="text-align: right; display: flex; align-items: center; gap: 12px;" class="num-tabular">
-                <span style="color: #6B7280; font-weight: 500; font-size: 14px;">S/ {serv['monto_aprox']:,.2f}</span>
-                <span class="sub-badge-pending"><span class="status-dot dot-muted"></span>Pendiente</span>
-            </div>
-        </div>
-        """)
+        filas_sub_html.append(
+            f'<div class="sub-row">'
+            f'<div><div class="sub-name">{serv["nombre"]}</div>'
+            f'<div class="sub-date">Día {serv["dia_estimado"]} de cada mes</div></div>'
+            f'<div style="text-align: right; display: flex; align-items: center; gap: 12px;" class="num-tabular">'
+            f'<span style="color: #6B7280; font-weight: 500; font-size: 14px;">S/ {serv["monto_aprox"]:,.2f}</span>'
+            f'<span class="sub-badge-pending"><span class="status-dot dot-muted"></span>Pendiente</span>'
+            f'</div></div>'
+        )
 
 st.markdown(f"""
 <div class="clever-box">
-    <div class="section-header" style="margin-bottom: 14px;">
-        <div class="section-title">Pagos fijos y suscripciones del mes</div>
-        <div class="section-meta">Detección automática</div>
-    </div>
-    {''.join(filas_sub_html)}
+<div class="section-header" style="margin-bottom: 14px;">
+<div class="section-title">Pagos fijos y suscripciones del mes</div>
+<div class="section-meta">Detección automática</div>
+</div>
+{''.join(filas_sub_html)}
 </div>
 """, unsafe_allow_html=True)
 
@@ -670,12 +727,25 @@ df_mostrar["fecha"] = (pd.to_datetime(df_mostrar["fecha"]) - pd.Timedelta(hours=
 
 st.markdown(f"""
 <div class="section-header" style="margin-top: 8px; margin-bottom: 12px;">
-    <div class="section-title" style="font-size: 15px;">Movimientos del mes</div>
-    <div class="section-meta num-tabular">{len(df_mostrar)} registros</div>
+<div class="section-title" style="font-size: 15px;">Movimientos del mes</div>
+<div class="section-meta num-tabular">{len(df_mostrar)} registros</div>
 </div>
 """, unsafe_allow_html=True)
 
-st.dataframe(df_mostrar, use_container_width=True, hide_index=True)
+st.dataframe(
+    df_mostrar[["fecha", "descripcion", "monto", "tipo", "categoria", "medio", "id"]],
+    use_container_width=True,
+    hide_index=True,
+    column_config={
+        "fecha": st.column_config.TextColumn("Fecha"),
+        "descripcion": st.column_config.TextColumn("Descripción"),
+        "monto": st.column_config.NumberColumn("Monto", format="S/ %.2f"),
+        "tipo": st.column_config.TextColumn("Tipo"),
+        "categoria": st.column_config.TextColumn("Categoría"),
+        "medio": st.column_config.TextColumn("Medio"),
+        "id": st.column_config.NumberColumn("ID", format="%d"),
+    },
+)
 
 # Sección para Eliminar Transacciones Erróneas
 with st.expander("Eliminar un registro"):
